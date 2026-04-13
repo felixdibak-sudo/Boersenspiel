@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Börse</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body style="font-family: Arial; text-align: center;">
+
+<h1>📈 Marktpreise</h1>
+<h2 id="stationName"></h2>
+
+<div id="prices">Lade...</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+// 🔥 DEIN CONFIG (fertig eingesetzt)
+const firebaseConfig = {
+  apiKey: "AIzaSyAEVjXpOPMc2TlxUHInV_6oRLe2oT_-h28",
+  authDomain: "boersenspiel-b470e.firebaseapp.com",
+  projectId: "boersenspiel-b470e",
+  storageBucket: "boersenspiel-b470e.firebasestorage.app",
+  messagingSenderId: "686135815292",
+  appId: "1:686135815292:web:05bb31feed9346c6056df9",
+  measurementId: "G-B7ZSWVSBYL"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+// Station aus URL holen
+const params = new URLSearchParams(window.location.search);
+const stationId = params.get("station") || "station1";
+
+document.getElementById("stationName").innerText = "Station: " + stationId;
+
+async function loadPrices() {
+  try {
+    // ⚠️ WICHTIG: du hast "price" statt "prices"
+    const baseDoc = await getDoc(doc(db, "price", "base"));
+    const stationDoc = await getDoc(doc(db, "stations", stationId));
+    const newsDoc = await getDoc(doc(db, "news", "current"));
+
+    const base = baseDoc.data();
+    const station = stationDoc.data();
+    const news = newsDoc.data();
+
+    let html = "";
+
+    for (let tier in base) {
+      let price = base[tier] * station[tier] * news[tier];
+      price = Math.round(price);
+
+      html += `
+        <div style="margin:10px; padding:10px; border:1px solid #ccc; border-radius:10px;">
+          <h3>${tier}</h3>
+          <p style="font-size:24px;"><b>${price}</b></p>
+        </div>
+      `;
+    }
+
+    document.getElementById("prices").innerHTML = html;
+
+  } catch (err) {
+    document.getElementById("prices").innerHTML = "❌ Fehler beim Laden";
+    console.error(err);
+  }
+}
+
+// alle 3 Sekunden aktualisieren
+setInterval(loadPrices, 3000);
+loadPrices();
+
+</script>
+
+</body>
+</html>
