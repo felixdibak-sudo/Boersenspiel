@@ -1,76 +1,218 @@
 <!DOCTYPE html>
-<html>
+<html lang="de">
 <head>
-  <title>Börse</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="UTF-8">
+<title>Börsenspiel Station</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+  body {
+    font-family: Arial;
+    padding: 20px;
+    background: #0f1115;
+    color: white;
+  }
+
+  h1 {
+    text-align: center;
+  }
+
+  .product {
+    background: #1a1d24;
+    padding: 12px;
+    margin: 10px 0;
+    border-radius: 10px;
+  }
+
+  .price {
+    font-weight: bold;
+    font-size: 18px;
+  }
+
+  button {
+    padding: 10px 15px;
+    margin: 10px 0;
+    border: none;
+    border-radius: 8px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+
+  /* Fullscreen Chart Overlay */
+  #chartOverlay {
+    position: fixed;
+    top:0;
+    left:0;
+    width:100%;
+    height:100%;
+    background: rgba(0,0,0,0.9);
+    display:none;
+    flex-direction: column;
+    padding:20px;
+    z-index: 999;
+  }
+
+  canvas {
+    max-height: 300px;
+    margin-bottom: 20px;
+  }
+
+</style>
 </head>
-<body style="font-family: Arial; text-align: center;">
 
-<h1>📈 Marktpreise</h1>
-<h2 id="stationName"></h2>
+<body>
 
-<div id="prices">Lade...</div>
+<h1 id="title">📈 Börsenspiel</h1>
+
+<h2>💰 Preise</h2>
+<div id="products"></div>
+
+<button onclick="openCharts()">📊 Charts anzeigen</button>
+
+<!-- Overlay -->
+<div id="chartOverlay">
+  <button onclick="closeCharts()">❌ Schließen</button>
+  <div id="charts"></div>
+</div>
 
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
-// 🔥 DEIN CONFIG (fertig eingesetzt)
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getFirestore, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
 const firebaseConfig = {
-  apiKey: "AIzaSyAEVjXpOPMc2TlxUHInV_6oRLe2oT_-h28",
-  authDomain: "boersenspiel-b470e.firebaseapp.com",
-  projectId: "boersenspiel-b470e",
-  storageBucket: "boersenspiel-b470e.firebasestorage.app",
-  messagingSenderId: "686135815292",
-  appId: "1:686135815292:web:05bb31feed9346c6056df9",
-  measurementId: "G-B7ZSWVSBYL"
+  apiKey: "AIzaSy...",
+  authDomain: "boersenspiel2-78cfe.firebaseapp.com",
+  projectId: "boersenspiel2-78cfe",
 };
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 
-// Station aus URL holen
+// =============================
+// 🧠 STATION ERKENNEN
+// =============================
+
 const params = new URLSearchParams(window.location.search);
-const stationId = params.get("station") || "station1";
+const stationNumber = params.get("station") || "1";
+const station = "station" + stationNumber;
 
-document.getElementById("stationName").innerText = "Station: " + stationId;
+// 🎨 Farben für Stationen
+const colors = {
+  station1: "#00c2a8",
+  station2: "#ff6b6b",
+  station3: "#ffd93d",
+  station4: "#6c5ce7",
+  station5: "#00cec9",
+  station6: "#fab1a0"
+};
 
-async function loadPrices() {
-  try {
-    // ⚠️ WICHTIG: du hast "price" statt "prices"
-    const baseDoc = await getDoc(doc(db, "price", "base"));
-    const stationDoc = await getDoc(doc(db, "stations", stationId));
-    const newsDoc = await getDoc(doc(db, "news", "current"));
+const mainColor = colors[station];
 
-    const base = baseDoc.data();
-    const station = stationDoc.data();
-    const news = newsDoc.data();
+// Titel anpassen
+document.getElementById("title").innerText = "📈 Station " + stationNumber;
+document.getElementById("title").style.color = mainColor;
 
-    let html = "";
+// =============================
+// 💰 PRODUKTE
+// =============================
 
-    for (let tier in base) {
-      let price = base[tier] * station[tier] * news[tier];
-      price = Math.round(price);
+const productsDiv = document.getElementById("products");
 
-      html += `
-        <div style="margin:10px; padding:10px; border:1px solid #ccc; border-radius:10px;">
-          <h3>${tier}</h3>
-          <p style="font-size:24px;"><b>${price}</b></p>
-        </div>
-      `;
-    }
+onSnapshot(collection(db, "products"), (snapshot) => {
 
-    document.getElementById("prices").innerHTML = html;
+  productsDiv.innerHTML = "";
 
-  } catch (err) {
-    document.getElementById("prices").innerHTML = "❌ Fehler beim Laden";
-    console.error(err);
-  }
-}
+  snapshot.forEach(docSnap => {
+    const data = docSnap.data();
+    const price = data.prices[station];
 
-// alle 3 Sekunden aktualisieren
-setInterval(loadPrices, 3000);
-loadPrices();
+    const div = document.createElement("div");
+    div.className = "product";
+
+    div.innerHTML = `
+      <b>${data.name}</b><br>
+      <span class="price" style="color:${mainColor}">
+        ${price} €
+      </span>
+    `;
+
+    productsDiv.appendChild(div);
+  });
+
+});
+
+
+// =============================
+// 📊 CHARTS (Overlay)
+// =============================
+
+const chartsDiv = document.getElementById("charts");
+const chartOverlay = document.getElementById("chartOverlay");
+
+window.openCharts = () => {
+  chartOverlay.style.display = "flex";
+};
+
+window.closeCharts = () => {
+  chartOverlay.style.display = "none";
+};
+
+const chartMap = {};
+
+onSnapshot(collection(db, "products"), (snapshot) => {
+
+  chartsDiv.innerHTML = "";
+
+  snapshot.forEach(docSnap => {
+    const data = docSnap.data();
+    const id = docSnap.id;
+
+    const labels = [];
+    const values = [];
+
+    (data.history || []).forEach(entry => {
+      labels.push(new Date(entry.time * 1000).toLocaleTimeString());
+      values.push(entry.value);
+    });
+
+    const container = document.createElement("div");
+    container.className = "product";
+
+    const title = document.createElement("h3");
+    title.innerText = data.name;
+    title.style.color = mainColor;
+
+    const canvas = document.createElement("canvas");
+
+    container.appendChild(title);
+    container.appendChild(canvas);
+    chartsDiv.appendChild(container);
+
+    new Chart(canvas, {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [{
+          data: values,
+          borderColor: mainColor,
+          backgroundColor: mainColor + "33",
+          fill: true,
+          tension: 0.3
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: { display: false }
+        }
+      }
+    });
+
+  });
+
+});
 
 </script>
 
