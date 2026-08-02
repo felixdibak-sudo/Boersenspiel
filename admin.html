@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Admin</title>
+
+<style>
+
+body{
+  margin:0;
+  font-family:Arial, sans-serif;
+  background:#0f1115;
+  color:white;
+  padding:20px;
+}
+
+h1,
+h2{
+  margin-top:0;
+}
+
+.product{
+  background:#1a1d24;
+  padding:15px;
+  margin-bottom:15px;
+  border-radius:12px;
+}
+
+.product h2{
+  margin-bottom:8px;
+}
+
+.stationRow{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:10px;
+  margin-bottom:12px;
+}
+
+.stationName{
+  min-width:90px;
+  font-weight:bold;
+}
+
+.currentPrice{
+  min-width:90px;
+  color:#00d1b2;
+  font-size:18px;
+  font-weight:bold;
+}
+
+.newsArea{
+  margin-top:18px;
+  padding-top:15px;
+  border-top:1px solid rgba(255,255,255,0.12);
+}
+
+.newsDescription{
+  background:#12151c;
+  padding:12px;
+  border-radius:8px;
+  margin-bottom:10px;
+  line-height:1.5;
+}
+
+.newsPrice{
+  color:#ffd166;
+  font-weight:bold;
+  font-size:18px;
+}
+
+input{
+  width:100px;
+  padding:8px;
+  border:none;
+  border-radius:6px;
+  font-size:16px;
+}
+
+button{
+  padding:10px 15px;
+  border:none;
+  border-radius:8px;
+  background:#00d1b2;
+  color:#000;
+  font-weight:bold;
+  cursor:pointer;
+  margin:5px;
+}
+
+button:hover{
+  opacity:0.9;
+}
+
+button:disabled{
+  opacity:0.5;
+  cursor:not-allowed;
+}
+
+.newsBtn{
+  background:#ffd166;
+  color:#111;
+}
+
+#status{
+  background:#1f232d;
+  padding:15px;
+  border-radius:12px;
+  margin-bottom:20px;
+  line-height:1.5;
+}
+
+.success{
+  color:#00d1b2;
+}
+
+.error{
+  color:#ff6b6b;
+}
+
+.muted{
+  color:#9aa4b2;
+  font-size:14px;
+}
+
+</style>
+</head>
+
+<body>
+
+<h1>🛠️ Admin</h1>
+
+<div id="status">
+  Kein Event aktiv
+</div>
+
+<button onclick="startGame()">
+  ▶ Spiel starten
+</button>
+
+<h2>💰 Preise und News</h2>
+
+<p class="muted">
+  Die Stationspreise können manuell geändert werden.
+  Jede Preisänderung wird für den Chart gespeichert.
+  Eine News ist jeweils 60 Sekunden aktiv.
+</p>
+
+<div id="products">
+  Produkte werden geladen ...
+</div>
+
+<script type="module">
+
+import {
+  initializeApp
+}
+from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+
+import {
+  getFirestore,
+  collection,
+  onSnapshot,
+  doc,
+  getDoc,
+  setDoc
+}
+from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+// ====================================
+// FIREBASE
+// ====================================
+
+const firebaseConfig = {
+
+  apiKey:
+    "AIzaSyBsT9oVqs8yzIbjoyruG0twTEujQ4U9hIY",
+
+  authDomain:
+    "boersenspiel2-78cfe.firebaseapp.com",
+
+  projectId:
+    "boersenspiel2-78cfe"
+
+};
+
+const app =
+  initializeApp(firebaseConfig);
+
+const db =
+  getFirestore(app);
+
+// ====================================
+// PRODUKTREIHENFOLGE
+// ====================================
+
+const PRODUCT_ORDER = [
+  "yumyum",
+  "nutella",
+  "campingkocher",
+  "haengematte",
+  "handy",
+  "zelt",
+  "paulaner"
+];
+
+// ====================================
+// NEWS
+// ====================================
+
+const PRODUCT_NEWS = {
+
+  yumyum: {
+    title:
+      "🍜 Lieferchaos in Asien!",
+    text:
+      "Fabriken stehen still – Supermärkte melden leere Nudelregale."
+  },
+
+  nutella: {
+    title:
+      "🥜 Ferrero startet Mega-Aktion!",
+    text:
+      "1 Million Gläser Nutella werden kostenlos verteilt!"
+  },
+
+  campingkocher: {
+    title:
+      "🔥 Campingkocher plötzlich unverzichtbar!",
+    text:
+      "Campingkocher werden plötzlich zur einzigen Kochmöglichkeit!"
+  },
+
+  haengematte: {
+    title:
+      "🌴 Sturmwarnung!",
+    text:
+      "Hängematten dürfen aus Sicherheitsgründen nicht mehr aufgehängt werden."
+  },
+
+  handy: {
+    title:
+      "📱 48 Stunden Digital-Detox!",
+    text:
+      "Handys werden am Eingang eingesammelt."
+  },
+
+  zelt: {
+    title:
+      "⛺ 40 Grad im Schatten!",
+    text:
+      "Luxuszelte mit Pool sind der neue Traum aller Camper."
+  },
+
+  paulaner: {
+    title:
+      "🍺 Brauerei öffnet geheimes Lager!",
+    text:
+      "Tausende Goldene Paulaner Spezial sind plötzlich auf dem Markt!"
+  }
+
+};
+
+// Dauer einer News in Millisekunden:
+const NEWS_DURATION = 60000;
+
+// ====================================
+// ELEMENTE
+// ====================================
+
+const statusBox =
+  document.getElementById("status");
+
+const productsDiv =
+  document.getElementById("products");
+
+// ====================================
+// SPIELSTATUS
+// ====================================
+
+let currentGameState = {};
+
+// ====================================
+// HISTORY
+// ====================================
+
+function addPriceChangeToHistory(
+  history,
+  stationKey,
+  oldValue,
+  newValue
+){
+
+  if(
+    !history ||
+    typeof history !== "object" ||
+    Array.isArray(history)
+  ){
+    history = {};
+  }
+
+  if(!Array.isArray(history[stationKey])){
+    history[stationKey] = [];
+  }
+
+  const stationHistory =
+    history[stationKey];
+
+  const now =
+    Date.now();
+
+  // Gibt es noch keinen Verlauf,
+  // wird zuerst der bisherige Preis gespeichert.
+  if(stationHistory.length === 0){
+
+    stationHistory.push({
+      time: now - 1000,
+      value: Number(oldValue)
+    });
+  }
+
+  // Danach wird der neue Preis gespeichert.
+  stationHistory.push({
+    time: now,
+    value: Number(newValue)
+  });
+
+  history[stationKey] =
+    stationHistory.slice(-30);
+
+  return history;
+}
+
+// ====================================
+// PREIS FORMATIEREN
+// ====================================
+
+function formatPrice(value){
+
+  const number =
+    Number(value);
+
+  if(!Number.isFinite(number)){
+    return "0";
+  }
+
+  return number.toLocaleString("de-DE");
+}
+
+// ====================================
+// SPIEL STARTEN
+// ====================================
+
+window.startGame = async () => {
+
+  try{
+
+    await setDoc(
+
+      doc(db,"game","state"),
+
+      {
+        startTime:Date.now(),
+        active:true
+      },
+
+      {
+        merge:true
+      }
+
+    );
+
+    alert("Spiel gestartet");
+
+  } catch(error){
+
+    console.error(
+      "Spielstart fehlgeschlagen:",
+      error
+    );
+
+    alert(
+      "Das Spiel konnte nicht gestartet werden."
+    );
+  }
+};
+
+// ====================================
+// STATUS ANZEIGEN
+// ====================================
+
+function isNewsActive(){
+
+  const eventEnd =
+    Number(
+      currentGameState.eventEnd || 0
+    );
+
+  return eventEnd > Date.now();
+}
+
+function renderStatus(){
+
+  const data =
+    currentGameState || {};
+
+  const eventEnd =
+    Number(data.eventEnd || 0);
+
+  if(eventEnd > Date.now()){
+
+    const seconds =
+      Math.max(
+        0,
+        Math.ceil(
+          (eventEnd - Date.now()) / 1000
+        )
+      );
+
+    statusBox.innerHTML = `
+
+      <b>
+        ${data.news || "News aktiv"}
+      </b>
+
+      <br>
+
+      ${data.newsText || ""}
+
+      <br>
+
+      <span class="newsPrice">
+        Neuer Preis:
+        ${formatPrice(data.eventPrice)} €
+      </span>
+
+      <br>
+
+      ⏳ Noch ${seconds} Sekunden aktiv
+
+    `;
+
+  } else if(data.startTime){
+
+    statusBox.innerHTML = `
+
+      <span class="success">
+        ▶ Spiel läuft
+      </span>
+
+      <br>
+
+      <span class="muted">
+        Keine News aktiv
+      </span>
+
+    `;
+
+  } else {
+
+    statusBox.innerHTML =
+      "Kein Event aktiv";
+  }
+
+  document
+    .querySelectorAll(".newsBtn")
+    .forEach(button => {
+
+      button.disabled =
+        isNewsActive();
+
+    });
+}
+
+// ====================================
+// GAME STATE AUS FIREBASE
+// ====================================
+
+onSnapshot(
+
+  doc(db,"game","state"),
+
+  snapshot => {
+
+    currentGameState =
+      snapshot.data() || {};
+
+    renderStatus();
+  },
+
+  error => {
+
+    console.error(
+      "Status konnte nicht geladen werden:",
+      error
+    );
+
+    statusBox.innerHTML = `
+
+      <span class="error">
+        Firebase-Status konnte nicht geladen werden.
+      </span>
+
+    `;
+  }
+);
+
+setInterval(
+  renderStatus,
+  1000
+);
+
+// ====================================
+// NEWS STARTEN
+// ====================================
+
+window.triggerProductNews =
+async productId => {
+
+  if(isNewsActive()){
+
+    alert(
+      "Es ist bereits eine News aktiv. Bitte warte, bis sie beendet ist."
+    );
+
+    return;
+  }
+
+  const news =
+    PRODUCT_NEWS[productId];
+
+  if(!news){
+
+    alert(
+      "Für dieses Produkt wurde keine News gefunden."
+    );
+
+    return;
+  }
+
+  const productRef =
+    doc(
+      db,
+      "products",
+      productId
+    );
+
+  try{
+
+    const productSnapshot =
+      await getDoc(productRef);
+
+    if(!productSnapshot.exists()){
+
+      alert(
+        "Das Produkt wurde nicht gefunden."
+      );
+
+      return;
+    }
+
+    const product =
+      productSnapshot.data();
+
+    const eventPrice =
+      Number(product.newsPrice);
+
+    if(
+      !Number.isFinite(eventPrice) ||
+      eventPrice < 0
+    ){
+
+      alert(
+        "Für dieses Produkt ist kein gültiger newsPrice in Firebase eingetragen."
+      );
+
+      return;
+    }
+
+    const eventStart =
+      Date.now();
+
+    const eventEnd =
+      eventStart + NEWS_DURATION;
+
+    await setDoc(
+
+      doc(db,"game","state"),
+
+      {
+        news:news.title,
+        newsText:news.text,
+
+        eventProductId:productId,
+        eventPrice:eventPrice,
+
+        eventStart:eventStart,
+        eventEnd:eventEnd,
+
+        eventType:"productNews",
+        active:true
+      },
+
+      {
+        merge:true
+      }
+
+    );
+
+    alert(
+      `${news.title}\n\n` +
+      `Preis für 60 Sekunden: ` +
+      `${formatPrice(eventPrice)} €`
+    );
+
+  } catch(error){
+
+    console.error(
+      "News konnte nicht gestartet werden:",
+      error
+    );
+
+    alert(
+      "Die News konnte nicht gestartet werden."
+    );
+  }
+};
+
+// ====================================
+// PRODUKTE LADEN
+// ====================================
+
+onSnapshot(
+
+  collection(db,"products"),
+
+  snapshot => {
+
+    productsDiv.innerHTML = "";
+
+    if(snapshot.empty){
+
+      productsDiv.innerHTML = `
+
+        <div class="product">
+
+          <span class="error">
+            Keine Produkte gefunden.
+          </span>
+
+        </div>
+
+      `;
+
+      return;
+    }
+
+    const sortedProducts =
+      [...snapshot.docs].sort(
+        (a,b) => {
+
+          const indexA =
+            PRODUCT_ORDER.indexOf(a.id);
+
+          const indexB =
+            PRODUCT_ORDER.indexOf(b.id);
+
+          const safeIndexA =
+            indexA === -1
+              ? PRODUCT_ORDER.length
+              : indexA;
+
+          const safeIndexB =
+            indexB === -1
+              ? PRODUCT_ORDER.length
+              : indexB;
+
+          return safeIndexA - safeIndexB;
+        }
+      );
+
+    sortedProducts.forEach(
+      docSnapshot => {
+
+        const product =
+          docSnapshot.data();
+
+        const productId =
+          docSnapshot.id;
+
+        const stationPrices =
+          Array.isArray(
+            product.stationPrices
+          )
+            ? product.stationPrices
+            : [];
+
+        const news =
+          PRODUCT_NEWS[productId];
+
+        const newsPrice =
+          Number(product.newsPrice);
+
+        const productDiv =
+          document.createElement("div");
+
+        productDiv.className =
+          "product";
+
+        let html = `
+
+          <h2>
+            ${product.name || productId}
+          </h2>
+
+        `;
+
+        for(
+          let stationIndex = 0;
+          stationIndex < 6;
+          stationIndex++
+        ){
+
+          const stationNumber =
+            stationIndex + 1;
+
+          const price =
+            Number(
+              stationPrices[
+                stationIndex
+              ] ?? 0
+            );
+
+          html += `
+
+            <div class="stationRow">
+
+              <span class="stationName">
+                Station ${stationNumber}:
+              </span>
+
+              <span class="currentPrice">
+                ${formatPrice(price)} €
+              </span>
+
+              <input
+                id="${productId}-station-${stationNumber}"
+                type="number"
+                min="0"
+                step="1"
+                placeholder="Neuer Preis"
+              >
+
+              <button
+                class="updateBtn"
+                data-id="${productId}"
+                data-index="${stationIndex}"
+                data-station="${stationNumber}"
+              >
+                ✔ Speichern
+              </button>
+
+            </div>
+
+          `;
+        }
+
+        html += `
+
+          <div class="newsArea">
+
+            <div class="newsDescription">
+
+              <b>
+                ${news?.title || "Keine News hinterlegt"}
+              </b>
+
+              <br><br>
+
+              ${news?.text || ""}
+
+              <br><br>
+
+              <span class="newsPrice">
+                News-Preis:
+                ${formatPrice(newsPrice)} €
+              </span>
+
+            </div>
+
+            <button
+              class="newsBtn"
+              data-id="${productId}"
+            >
+              📰 News für 60 Sekunden starten
+            </button>
+
+          </div>
+
+        `;
+
+        productDiv.innerHTML =
+          html;
+
+        productsDiv.appendChild(
+          productDiv
+        );
+
+        // Preis-Buttons
+
+        productDiv
+          .querySelectorAll(".updateBtn")
+          .forEach(button => {
+
+            button.addEventListener(
+              "click",
+              async () => {
+
+                const id =
+                  button.dataset.id;
+
+                const stationIndex =
+                  Number(
+                    button.dataset.index
+                  );
+
+                const stationNumber =
+                  Number(
+                    button.dataset.station
+                  );
+
+                button.disabled =
+                  true;
+
+                try{
+
+                  await updatePrice(
+                    id,
+                    stationIndex,
+                    stationNumber
+                  );
+
+                } finally{
+
+                  button.disabled =
+                    false;
+                }
+              }
+            );
+          });
+
+        // News-Button
+
+        const newsButton =
+          productDiv.querySelector(
+            ".newsBtn"
+          );
+
+        newsButton.addEventListener(
+          "click",
+          async () => {
+
+            newsButton.disabled =
+              true;
+
+            try{
+
+              await triggerProductNews(
+                productId
+              );
+
+            } finally{
+
+              renderStatus();
+            }
+          }
+        );
+      }
+    );
+
+    renderStatus();
+  },
+
+  error => {
+
+    console.error(
+      "Produkte konnten nicht geladen werden:",
+      error
+    );
+
+    productsDiv.innerHTML = `
+
+      <div class="product">
+
+        <span class="error">
+          Firebase-Produkte konnten nicht geladen werden.
+        </span>
+
+      </div>
+
+    `;
+  }
+);
+
+// ====================================
+// PREIS UPDATE
+// ====================================
+
+window.updatePrice =
+async (
+  productId,
+  stationIndex,
+  stationNumber
+) => {
+
+  const inputId =
+    `${productId}-station-${stationNumber}`;
+
+  const input =
+    document.getElementById(inputId);
+
+  if(!input){
+
+    console.error(
+      "Eingabefeld nicht gefunden:",
+      inputId
+    );
+
+    alert(
+      "Das Eingabefeld wurde nicht gefunden."
+    );
+
+    return;
+  }
+
+  if(input.value.trim() === ""){
+
+    alert(
+      "Bitte einen neuen Preis eingeben."
+    );
+
+    return;
+  }
+
+  const newPrice =
+    Number(input.value);
+
+  if(
+    !Number.isFinite(newPrice) ||
+    newPrice < 0
+  ){
+
+    alert(
+      "Bitte einen gültigen Preis eingeben."
+    );
+
+    return;
+  }
+
+  const productRef =
+    doc(
+      db,
+      "products",
+      productId
+    );
+
+  try{
+
+    const productSnapshot =
+      await getDoc(productRef);
+
+    if(!productSnapshot.exists()){
+
+      alert(
+        "Das Produkt wurde nicht gefunden."
+      );
+
+      return;
+    }
+
+    const product =
+      productSnapshot.data();
+
+    const stationPrices =
+      Array.isArray(
+        product.stationPrices
+      )
+        ? [...product.stationPrices]
+        : [0,0,0,0,0,0];
+
+    while(stationPrices.length < 6){
+
+      stationPrices.push(0);
+    }
+
+const oldPrice =
+  Number(
+    stationPrices[stationIndex] ?? 0
+  );
+
+stationPrices[stationIndex] =
+  newPrice;
+
+const stationKey =
+  "station" + stationNumber;
+
+let history =
+  product.history &&
+  typeof product.history === "object" &&
+  !Array.isArray(product.history)
+    ? {...product.history}
+    : {};
+
+history =
+  addPriceChangeToHistory(
+    history,
+    stationKey,
+    oldPrice,
+    newPrice
+  );
+
+    await setDoc(
+
+      productRef,
+
+      {
+        stationPrices,
+        history
+      },
+
+      {
+        merge:true
+      }
+
+    );
+
+    input.value = "";
+
+    console.log(
+      `${productId}, Station ${stationNumber}: ${newPrice} €`
+    );
+
+  } catch(error){
+
+    console.error(
+      "Firebase-Fehler beim Preisupdate:",
+      error
+    );
+
+    alert(
+      "Der Preis konnte nicht gespeichert werden."
+    );
+  }
+};
+
+</script>
+
+</body>
+</html>
