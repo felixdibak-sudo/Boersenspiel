@@ -2,61 +2,112 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
-<title>Börsenspiel Station</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Börsenspiel</title>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
 <style>
-  body {
-    font-family: Arial;
-    padding: 20px;
-    background: #0f1115;
-    color: white;
-  }
 
-  h1 {
-    text-align: center;
-  }
+body{
+  margin:0;
+  font-family:Arial, sans-serif;
+  background:#0f1115;
+  color:white;
+  padding:20px;
+}
 
-  .product {
-    background: #1a1d24;
-    padding: 12px;
-    margin: 10px 0;
-    border-radius: 10px;
-  }
+h1{
+  text-align:center;
+  margin-top:0;
+}
 
-  .price {
-    font-weight: bold;
-    font-size: 18px;
-  }
+#eventBox{
+  background:#1f232d;
+  padding:15px;
+  border-radius:12px;
+  margin-bottom:20px;
+  text-align:center;
+  font-size:18px;
+  line-height:1.4;
+}
 
-  button {
-    padding: 10px 15px;
-    margin: 10px 0;
-    border: none;
-    border-radius: 8px;
-    font-weight: bold;
-    cursor: pointer;
-  }
+.product{
+  background:#1a1d24;
+  padding:15px;
+  margin-bottom:12px;
+  border-radius:12px;
+  border:1px solid rgba(255,255,255,0.06);
+}
 
-  /* Fullscreen Chart Overlay */
-  #chartOverlay {
-    position: fixed;
-    top:0;
-    left:0;
-    width:100%;
-    height:100%;
-    background: rgba(0,0,0,0.9);
-    display:none;
-    flex-direction: column;
-    padding:20px;
-    z-index: 999;
-  }
+.product h2{
+  margin:0 0 8px 0;
+  font-size:20px;
+}
 
-  canvas {
-    max-height: 300px;
-    margin-bottom: 20px;
-  }
+.price{
+  font-size:28px;
+  margin-top:8px;
+  font-weight:bold;
+}
+
+button{
+  width:100%;
+  padding:16px;
+  border:none;
+  border-radius:12px;
+  background:#00d1b2;
+  color:black;
+  font-size:18px;
+  font-weight:bold;
+  cursor:pointer;
+}
+
+button:active{
+  transform:scale(0.99);
+}
+
+#overlay{
+  position:fixed;
+  inset:0;
+  background:rgba(0,0,0,0.95);
+  z-index:9999;
+  overflow:auto;
+  padding:20px;
+  display:none;
+}
+
+.chartBox{
+  background:#12151c;
+  padding:15px;
+  border-radius:12px;
+  margin-bottom:25px;
+  border:1px solid rgba(255,255,255,0.06);
+}
+
+.chartTitle{
+  color:white;
+  font-size:18px;
+  font-weight:bold;
+  margin-bottom:10px;
+}
+
+canvas{
+  width:100% !important;
+  height:300px !important;
+}
+
+.closeBtn{
+  background:red;
+  color:white;
+  margin-bottom:20px;
+}
+
+.muted{
+  color:#9aa4b2;
+  font-size:14px;
+}
 
 </style>
 </head>
@@ -65,154 +116,758 @@
 
 <h1 id="title">📈 Börsenspiel</h1>
 
-<h2>💰 Preise</h2>
+<div id="eventBox">
+  Kein Event aktiv
+</div>
+
 <div id="products"></div>
 
-<button onclick="openCharts()">📊 Charts anzeigen</button>
+<button onclick="openCharts()">
+  📊 Charts anzeigen
+</button>
 
-<!-- Overlay -->
-<div id="chartOverlay">
-  <button onclick="closeCharts()">❌ Schließen</button>
+<div id="overlay">
+
+  <button
+    class="closeBtn"
+    onclick="closeCharts()"
+  >
+    ❌ Schließen
+  </button>
+
   <div id="charts"></div>
+
 </div>
 
 <script type="module">
 
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-import { getFirestore, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import {
+  initializeApp
+}
+from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+
+import {
+  getFirestore,
+  collection,
+  onSnapshot,
+  doc
+}
+from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+// ====================================
+// FIREBASE
+// ====================================
 
 const firebaseConfig = {
-  apiKey: "AIzaSy...",
-  authDomain: "boersenspiel2-78cfe.firebaseapp.com",
-  projectId: "boersenspiel2-78cfe",
+
+  apiKey: "AIzaSyBsT9oVqs8yzIbjoyruG0twTEujQ4U9hIY",
+
+  authDomain:
+    "boersenspiel2-78cfe.firebaseapp.com",
+
+  projectId:
+    "boersenspiel2-78cfe"
+
 };
 
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
+const app =
+  initializeApp(firebaseConfig);
 
-// =============================
-// 🧠 STATION ERKENNEN
-// =============================
+const db =
+  getFirestore(app);
 
-const params = new URLSearchParams(window.location.search);
-const stationNumber = params.get("station") || "1";
-const station = "station" + stationNumber;
+// ====================================
+// ELEMENTE
+// ====================================
 
-// 🎨 Farben für Stationen
-const colors = {
-  station1: "#00c2a8",
-  station2: "#ff6b6b",
-  station3: "#ffd93d",
-  station4: "#6c5ce7",
-  station5: "#00cec9",
-  station6: "#fab1a0"
+const eventBox =
+  document.getElementById("eventBox");
+
+const productsDiv =
+  document.getElementById("products");
+
+const chartsDiv =
+  document.getElementById("charts");
+
+// ====================================
+// DATEN
+// ====================================
+const PRODUCT_ORDER = [
+  "yumyum",
+  "nutella",
+  "campingkocher",
+  "haengematte",
+  "handy",
+  "zelt",
+  "paulaner"
+];
+
+let gameState = {};
+
+let products = [];
+
+let chartMap = {};
+
+// ====================================
+// STATION
+// ====================================
+
+function getStationNumber(){
+
+  const params =
+    new URLSearchParams(
+      window.location.search
+    );
+
+  const station =
+    Number(
+      params.get("station") || 1
+    );
+
+  if(
+    !Number.isInteger(station) ||
+    station < 1 ||
+    station > 6
+  ){
+    return 1;
+  }
+
+  return station;
+}
+
+const stationNumber =
+  getStationNumber();
+
+const stationIndex =
+  stationNumber - 1;
+
+const stationKey =
+  "station" + stationNumber;
+  
+const STATION_COLORS = {
+  1: {
+    line: "#00d1b2",
+    area: "rgba(0,209,178,0.15)"
+  },
+  2: {
+    line: "#4dabf7",
+    area: "rgba(77,171,247,0.15)"
+  },
+  3: {
+    line: "#ffd43b",
+    area: "rgba(255,212,59,0.15)"
+  },
+  4: {
+    line: "#ff922b",
+    area: "rgba(255,146,43,0.15)"
+  },
+  5: {
+    line: "#cc5de8",
+    area: "rgba(204,93,232,0.15)"
+  },
+  6: {
+    line: "#ff6b6b",
+    area: "rgba(255,107,107,0.15)"
+  }
 };
 
-const mainColor = colors[station];
+const stationColor =
+  STATION_COLORS[stationNumber] ||
+  STATION_COLORS[1];
 
-// Titel anpassen
-document.getElementById("title").innerText = "📈 Station " + stationNumber;
-document.getElementById("title").style.color = mainColor;
 
-// =============================
-// 💰 PRODUKTE
-// =============================
+document
+  .getElementById("title")
+  .innerText =
+  "📈 Station " + stationNumber;
 
-const productsDiv = document.getElementById("products");
+// ====================================
+// HELFER
+// ====================================
 
-onSnapshot(collection(db, "products"), (snapshot) => {
+function toMs(timeValue){
+
+  const value =
+    Number(timeValue);
+
+  if(!Number.isFinite(value)){
+    return Date.now();
+  }
+
+  if(value < 1e12){
+    return value * 1000;
+  }
+
+  return value;
+}
+
+function formatTime(timeValue){
+
+  return new Date(
+    toMs(timeValue)
+  ).toLocaleTimeString(
+    "de-DE",
+    {
+      hour:"2-digit",
+      minute:"2-digit",
+      second:"2-digit"
+    }
+  );
+}
+
+function formatPrice(value){
+
+  const number =
+    Number(value);
+
+  if(!Number.isFinite(number)){
+    return "0";
+  }
+
+  return number.toLocaleString("de-DE");
+}
+
+function getStationPrice(data){
+
+  if(
+    !data ||
+    !Array.isArray(data.stationPrices)
+  ){
+    return Number(
+      data?.startPrice || 0
+    );
+  }
+
+  const price =
+    Number(
+      data.stationPrices[stationIndex]
+    );
+
+  if(Number.isFinite(price)){
+    return price;
+  }
+
+  return Number(
+    data.startPrice || 0
+  );
+}
+
+function isProductEventActive(productId){
+
+  const eventEnd =
+    Number(
+      gameState.eventEnd || 0
+    );
+
+  const active =
+    eventEnd > Date.now();
+
+  const correctProduct =
+    gameState.eventProductId === productId;
+
+  return active && correctProduct;
+}
+
+function getCurrentPrice(productId, data){
+
+  if(
+    isProductEventActive(productId)
+  ){
+
+    const eventPrice =
+      Number(
+        gameState.eventPrice
+      );
+
+    if(Number.isFinite(eventPrice)){
+      return eventPrice;
+    }
+  }
+
+  return getStationPrice(data);
+}
+
+function getHistoryArray(
+  data,
+  station
+){
+
+  if(!data){
+    return [];
+  }
+
+  let history = [];
+
+  if(Array.isArray(data.history)){
+
+    history =
+      data.history;
+
+  } else if(
+    Array.isArray(
+      data.history?.[station]
+    )
+  ){
+
+    history =
+      data.history[station];
+
+  }
+
+  return history
+    .map(entry => {
+
+      if(
+        !entry ||
+        typeof entry !== "object"
+      ){
+        return null;
+      }
+
+      const time =
+        entry.time ??
+        entry.timestamp ??
+        Date.now();
+
+      const value =
+        Number(
+          entry.value ??
+          entry.price
+        );
+
+      if(!Number.isFinite(value)){
+        return null;
+      }
+
+      return {
+        time:toMs(time),
+        value
+      };
+
+    })
+    .filter(Boolean)
+    .sort(
+      (a,b) =>
+        a.time - b.time
+    )
+    .slice(-30);
+}
+
+function getYRange(values){
+
+  let min =
+    Math.min(...values);
+
+  let max =
+    Math.max(...values);
+
+  if(
+    !Number.isFinite(min) ||
+    !Number.isFinite(max)
+  ){
+
+    min = 0;
+    max = 1;
+  }
+
+  if(min === max){
+
+    const padding =
+      Math.max(
+        Math.abs(min) * 0.1,
+        5
+      );
+
+    min -= padding;
+    max += padding;
+
+  } else {
+
+    const padding =
+      Math.max(
+        (max - min) * 0.15,
+        2
+      );
+
+    min -= padding;
+    max += padding;
+  }
+
+  return {
+    min,
+    max
+  };
+}
+
+// ====================================
+// EVENT-ANZEIGE
+// ====================================
+
+function renderEvent(){
+
+  const now =
+    Date.now();
+
+  const eventEnd =
+    Number(
+      gameState.eventEnd || 0
+    );
+
+  if(eventEnd > now){
+
+    const seconds =
+      Math.max(
+        0,
+        Math.floor(
+          (eventEnd - now) / 1000
+        )
+      );
+
+    eventBox.innerHTML = `
+
+      <b>
+        ${gameState.news || "Event aktiv"}
+      </b>
+
+      <br>
+
+      ${
+        gameState.newsText || ""
+      }
+
+      <br>
+
+      ⏳ ${seconds}s
+
+    `;
+
+  } else {
+
+    eventBox.innerHTML =
+      "Kein Event aktiv";
+  }
+}
+
+// ====================================
+// PRODUKTE RENDERN
+// ====================================
+
+function renderProducts(){
 
   productsDiv.innerHTML = "";
+  chartsDiv.innerHTML = "";
 
-  snapshot.forEach(docSnap => {
-    const data = docSnap.data();
-    const price = data.prices[station];
+  Object.values(chartMap)
+    .forEach(chart => {
 
-    const div = document.createElement("div");
-    div.className = "product";
+      chart.destroy();
+
+    });
+
+  chartMap = {};
+
+  products.forEach(product => {
+
+    const id =
+      product.id;
+
+    const data =
+      product.data;
+
+    const name =
+      data.name || id;
+
+    const currentPrice =
+      getCurrentPrice(
+        id,
+        data
+      );
+
+    const history =
+      getHistoryArray(
+        data,
+        stationKey
+      );
+
+    const finalHistory =
+      history.length > 0
+        ? history
+        : [
+            {
+              time:Date.now(),
+              value:currentPrice
+            }
+          ];
+
+    const labels =
+      finalHistory.map(entry =>
+        formatTime(entry.time)
+      );
+
+    const values =
+      finalHistory.map(entry =>
+        Number(entry.value)
+      );
+
+    const range =
+      getYRange(values);
+
+    // Produktbox
+
+    const div =
+      document.createElement("div");
+
+    div.className =
+      "product";
+
+    const eventActive =
+      isProductEventActive(id);
 
     div.innerHTML = `
-      <b>${data.name}</b><br>
-      <span class="price" style="color:${mainColor}">
-        ${price} €
-      </span>
+
+      <h2>
+        ${name}
+      </h2>
+
+      <div
+      class="price"
+      style="color:${stationColor.line}"
+    >
+      ${formatPrice(currentPrice)} €
+    </div>
+
+      <div class="muted">
+
+        ${
+          eventActive
+            ? "News-Preis aktiv"
+            : "Preis für Station " +
+              stationNumber
+        }
+
+      </div>
+
     `;
 
     productsDiv.appendChild(div);
+
+    // Chartbox
+
+    const box =
+      document.createElement("div");
+
+    box.className =
+      "chartBox";
+
+    box.innerHTML = `
+
+      <div class="chartTitle">
+        ${name}
+      </div>
+
+    `;
+
+    const canvas =
+      document.createElement("canvas");
+
+    box.appendChild(canvas);
+
+    chartsDiv.appendChild(box);
+
+    const chart =
+      new Chart(
+        canvas,
+        {
+
+          type:"line",
+
+          data:{
+
+            labels,
+
+            datasets:[
+              {
+
+                label:name,
+
+                data:values,
+
+                  borderColor:
+                    stationColor.line,
+
+                  backgroundColor:
+                    stationColor.area,
+
+                borderWidth:3,
+
+                tension:0.35,
+
+                fill:true,
+
+                pointRadius:4,
+
+                pointHoverRadius:6
+
+              }
+            ]
+          },
+
+          options:{
+
+            responsive:true,
+
+            maintainAspectRatio:false,
+
+            animation:false,
+
+            plugins:{
+
+              legend:{
+
+                display:false
+
+              }
+            },
+
+            scales:{
+
+              x:{
+
+                ticks:{
+
+                  color:"#fff",
+
+                  maxRotation:0,
+
+                  autoSkip:true
+
+                },
+
+                grid:{
+
+                  color:
+                    "rgba(255,255,255,0.1)"
+
+                }
+              },
+
+              y:{
+
+                min:range.min,
+
+                max:range.max,
+
+                ticks:{
+
+                  color:"#fff"
+
+                },
+
+                grid:{
+
+                  color:
+                    "rgba(255,255,255,0.1)"
+
+                }
+              }
+            }
+          }
+        }
+      );
+
+    chartMap[id] =
+      chart;
   });
+}
 
-});
+// ====================================
+// FIREBASE: GAME STATE
+// ====================================
 
+onSnapshot(
+  doc(db,"game","state"),
+  snapshot => {
 
-// =============================
-// 📊 CHARTS (Overlay)
-// =============================
+    gameState =
+      snapshot.data() || {};
 
-const chartsDiv = document.getElementById("charts");
-const chartOverlay = document.getElementById("chartOverlay");
+    renderEvent();
+
+    renderProducts();
+  }
+);
+
+// ====================================
+// FIREBASE: PRODUKTE
+// ====================================
+
+onSnapshot(
+  collection(db,"products"),
+  snapshot => {
+
+    products = snapshot.docs
+      .map(document => ({
+        id: document.id,
+        data: document.data()
+      }))
+      .sort((a, b) => {
+
+        return (
+          PRODUCT_ORDER.indexOf(a.id) -
+          PRODUCT_ORDER.indexOf(b.id)
+        );
+
+      });
+
+    renderProducts();
+  }
+);
+
+// ====================================
+// EVENT-TIMER
+// ====================================
+
+let eventWasActive = false;
+
+setInterval(() => {
+
+  renderEvent();
+
+  const eventEnd =
+    Number(gameState.eventEnd || 0);
+
+  const eventIsActive =
+    eventEnd > Date.now();
+
+  // Nur einmal neu rendern, wenn die News gerade endet
+  if(eventWasActive && !eventIsActive){
+    renderProducts();
+  }
+
+  eventWasActive =
+    eventIsActive;
+
+}, 1000);
+
+// ====================================
+// OVERLAY
+// ====================================
 
 window.openCharts = () => {
-  chartOverlay.style.display = "flex";
+
+  document
+    .getElementById("overlay")
+    .style.display =
+    "block";
 };
 
 window.closeCharts = () => {
-  chartOverlay.style.display = "none";
+
+  document
+    .getElementById("overlay")
+    .style.display =
+    "none";
 };
-
-const chartMap = {};
-
-onSnapshot(collection(db, "products"), (snapshot) => {
-
-  chartsDiv.innerHTML = "";
-
-  snapshot.forEach(docSnap => {
-    const data = docSnap.data();
-    const id = docSnap.id;
-
-    const labels = [];
-    const values = [];
-
-    (data.history || []).forEach(entry => {
-      labels.push(new Date(entry.time * 1000).toLocaleTimeString());
-      values.push(entry.value);
-    });
-
-    const container = document.createElement("div");
-    container.className = "product";
-
-    const title = document.createElement("h3");
-    title.innerText = data.name;
-    title.style.color = mainColor;
-
-    const canvas = document.createElement("canvas");
-
-    container.appendChild(title);
-    container.appendChild(canvas);
-    chartsDiv.appendChild(container);
-
-    new Chart(canvas, {
-      type: 'line',
-      data: {
-        labels: labels,
-        datasets: [{
-          data: values,
-          borderColor: mainColor,
-          backgroundColor: mainColor + "33",
-          fill: true,
-          tension: 0.3
-        }]
-      },
-      options: {
-        responsive: true,
-        plugins: {
-          legend: { display: false }
-        }
-      }
-    });
-
-  });
-
-});
 
 </script>
 
