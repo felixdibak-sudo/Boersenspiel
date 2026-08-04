@@ -166,7 +166,9 @@ import {
   onSnapshot,
   doc,
   getDoc,
-  setDoc
+  getDocs,
+  setDoc,
+  writeBatch
 }
 from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
@@ -356,24 +358,99 @@ function formatPrice(value){
 
 window.startGame = async () => {
 
+  const confirmed = confirm(
+    "Spiel wirklich starten?\n\n" +
+    "Alle aktuellen Preise und Chart-Verläufe werden auf die Startwerte zurückgesetzt."
+  );
+
+  if(!confirmed){
+    return;
+  }
+
   try{
 
-    await setDoc(
+    const productsSnapshot =
+      await getDocs(collection(db,"products"));
 
+    const batch =
+      writeBatch(db);
+
+    const now =
+      Date.now();
+
+    productsSnapshot.forEach(productSnapshot => {
+
+      const product =
+        productSnapshot.data();
+
+      // Die ursprünglichen Preise müssen bei jedem Produkt
+      // einmal als initialStationPrices in Firebase gespeichert sein.
+      const initialStationPrices =
+        Array.isArray(product.initialStationPrices)
+          ? product.initialStationPrices.map(Number)
+          : null;
+
+      if(
+        !initialStationPrices ||
+        initialStationPrices.length < 6 ||
+        initialStationPrices.some(price => !Number.isFinite(price))
+      ){
+        throw new Error(
+          `Für ${productSnapshot.id} fehlen gültige initialStationPrices.`
+        );
+      }
+
+      const stationPrices =
+        initialStationPrices.slice(0,6);
+
+      const history = {};
+
+      stationPrices.forEach((price,index) => {
+
+        history[`station${index + 1}`] = [
+          {
+            time:now,
+            value:price
+          }
+        ];
+      });
+
+      batch.set(
+        productSnapshot.ref,
+        {
+          stationPrices,
+          history
+        },
+        {
+          merge:true
+        }
+      );
+    });
+
+    batch.set(
       doc(db,"game","state"),
-
       {
-        startTime:Date.now(),
-        active:true
-      },
+        startTime:now,
+        active:true,
 
+        news:null,
+        newsText:null,
+        eventProductId:null,
+        eventPrice:null,
+        eventStart:0,
+        eventEnd:0,
+        eventType:null
+      },
       {
         merge:true
       }
-
     );
 
-    alert("Spiel gestartet");
+    await batch.commit();
+
+    alert(
+      "Spiel gestartet. Preise und Graphen wurden zurückgesetzt."
+    );
 
   } catch(error){
 
@@ -383,7 +460,8 @@ window.startGame = async () => {
     );
 
     alert(
-      "Das Spiel konnte nicht gestartet werden."
+      "Das Spiel konnte nicht gestartet werden.\n\n" +
+      "Prüfe, ob bei jedem Produkt initialStationPrices mit sechs Startwerten gespeichert ist."
     );
   }
 };
